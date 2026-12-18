@@ -1343,9 +1343,7 @@
       a.append("📞 ", t);
       // Внутри Claude ссылка tel: заблокирована. Открываем страницу-«звонилку» (как карты, в новом окне),
       // она сразу показывает меню «Позвонить». Номер идёт после #, на сервер он не отправляется.
-      a.href = CALL_PAGE + "#" + n.href;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
+      a.href = "tel:" + n.href;
       const c = el("button", "btn-copy", "📋");
       c.type = "button";
       c.setAttribute("aria-label", "Скопировать номер " + n.label);
