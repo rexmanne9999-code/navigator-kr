@@ -867,7 +867,11 @@
       }
       return body;
     }
-    window.navCheckKey = () => api("/v1/models?limit=1", { method: "GET" }).then(() => true);
+    // Проверка ключа бесплатным запросом (подсчёт токенов) к той же модели, что читает накладные
+    window.navCheckKey = () => api("/v1/messages/count_tokens", {
+      method: "POST",
+      body: JSON.stringify({ model: MODEL, messages: [{ role: "user", content: "проверка" }] })
+    }).then(() => true);
 
     const sample = {
       limits: async () => ({ images: { maxCount: 3 } }),
@@ -2668,8 +2672,9 @@
     } catch (e) {
       const c = e && e.code;
       $("setKeyInfo").textContent = c === "offline" ? "💾 Ключ сохранён. Проверю, когда появится интернет."
-        : c === "bad_key" ? "❌ Ключ не подошёл (удалён или с ошибкой). Скопируйте его заново."
-        : "⚠️ Ключ сохранён, но Claude ответил ошибкой. Попробуйте позже.";
+        : c === "bad_key" ? "❌ Ключ не подошёл (удалён или с ошибкой). Скопируйте его заново." + (e.message && e.message !== c ? " Ответ Claude: " + e.message : "")
+        : c === "no_credit" ? "✅ Ключ сохранён, но на балансе Claude нет денег. Пополните в Console."
+        : "⚠️ Ключ сохранён, но Claude ответил ошибкой" + (e && e.message ? ": " + e.message : "") + ". Попробуйте позже.";
     }
   };
   $("setPtsLoad").onclick = () => $("setPtsFile").click();
