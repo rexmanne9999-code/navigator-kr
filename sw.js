@@ -1,5 +1,5 @@
 // Хранит навигатор в телефоне: открывается без интернета, обновляется, когда сеть есть.
-const CACHE = "nav-kr-20261218170244";
+const CACHE = "nav-kr-20261218170622";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -12,7 +12,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   const page = e.request.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("index.html");
   if (page) {
-    e.respondWith(fetch(e.request).then((r) => {
+    e.respondWith(fetch(e.request, { cache: "no-cache" }).then((r) => {
       const copy = r.clone(); caches.open(CACHE).then((c) => c.put("./index.html", copy)); return r;
     }).catch(() => caches.match("./index.html")));
   } else {
