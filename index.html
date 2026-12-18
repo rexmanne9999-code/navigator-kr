@@ -1168,12 +1168,12 @@
     return d + "°" + String(m).padStart(2, "0") + "'" + s + '"' + (v >= 0 ? pos : neg);
   }
 
-  // Открываем только точку на карте (без маршрута от текущего места)
+  // Сразу строим маршрут на машине от текущего места до клиента
   function mapUrlForCoords(lat, lon, label) {
     const c = lat + "," + lon;
-    if (state.navApp === "apple") return "https://maps.apple.com/?ll=" + encodeURIComponent(c) + "&q=" + encodeURIComponent(label || c) + "&z=17";
-    if (state.navApp === "waze") return "https://waze.com/ul?ll=" + encodeURIComponent(c) + "&z=17";
-    return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(c);
+    if (state.navApp === "apple") return "https://maps.apple.com/?daddr=" + encodeURIComponent(c) + "&dirflg=d";
+    if (state.navApp === "waze") return "https://waze.com/ul?ll=" + encodeURIComponent(c) + "&navigate=yes";
+    return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(c) + "&travelmode=driving";
   }
   function buildMapUrl(pt) {
     if (hasCoords(pt)) return mapUrlForCoords(pt.lat, pt.lon, pt.nakl + " " + pt.title);

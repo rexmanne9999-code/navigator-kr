@@ -1,5 +1,5 @@
 // Хранит навигатор в телефоне: открывается без интернета, обновляется, когда сеть есть.
-const CACHE = "nav-kr-20261218163219";
+const CACHE = "nav-kr-20261218165423";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
