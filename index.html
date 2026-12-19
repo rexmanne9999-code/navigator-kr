@@ -2126,6 +2126,9 @@
   const nkBoyQty = (r) => (r.items || []).reduce((s, it) => s + (nkNum(it.boy) || 0), 0);
   const nkBoySum = (r) => nkR2((r.items || []).reduce((s, it) => s + (nkNum(it.boy) || 0) * (nkNum(it.price) || 0), 0));
 
+  // Переплата (+) или недоплата (−): оплачено − (сумма накладной − бой). Нет суммы или оплаты — null. Старый долг не входит
+  const nkDiff = (r) => nkNum(r.paid) === null || nkNum(r.total) === null ? null : nkR2(nkNum(r.paid) - (nkNum(r.total) - nkBoySum(r)));
+
   // ---------- Распознавание ----------
   function nkPrompt() {
     return "На фото расходная накладная оптового магазина цветов. На одном листе часто напечатаны ДВЕ одинаковые копии одной накладной (сверху и снизу) — это одна накладная, не складывай их.\n"
@@ -2479,14 +2482,15 @@
     const bof = (dt) => rec(0x0809, le([[2, 0x0600], [2, dt], [2, 0x0DBB], [2, 0x07CC], [4, 0], [4, 6]]));
     const font = (bold) => rec(0x0031, cat([le([[2, 200], [2, 0], [2, 0x7FFF], [2, bold ? 700 : 400], [2, 0], [1, 0], [1, 0], [1, 204], [1, 0]]), str8("Arial")]));
     const xf = (fnt, fmt, style, align) => rec(0x00E0, le([[2, fnt], [2, fmt], [2, style ? 0xFFF5 : 0x0001], [1, align || 0x20], [1, 0], [1, 0], [1, style ? 0xF4 : 0xF8], [4, 0], [4, 0], [2, 0x20C0]]));
-    // XF: 0–14 стили, 15 обычный, 16 жирный, 17 деньги, 18 жирные деньги, 19 текст с переносом
+    // XF: 0–14 стили, 15 обычный, 16 жирный, 17 деньги, 18 жирные деньги, 19 текст с переносом, 20 деньги со знаком + или −, 21 то же жирным
     const glob = [bof(5), rec(0x0042, le([[2, 1200]])),
       rec(0x003D, le([[2, 0], [2, 0], [2, 0x3000], [2, 0x2000], [2, 0x38], [2, 0], [2, 0], [2, 1], [2, 600]])),
       font(false), font(false), font(false), font(false), font(true)];
+    glob.push(rec(0x041E, cat([le([[2, 164]]), str16("+#,##0.00;-#,##0.00;0.00")])));
     for (let i = 0; i < 15; i++) glob.push(xf(0, 0, true));
-    glob.push(xf(0, 0, false), xf(5, 0, false), xf(0, 4, false), xf(5, 4, false), xf(0, 0, false, 0x28));
+    glob.push(xf(0, 0, false), xf(5, 0, false), xf(0, 4, false), xf(5, 4, false), xf(0, 0, false, 0x28), xf(0, 164, false), xf(5, 164, false));
     glob.push(rec(0x0293, le([[2, 0x8000], [1, 0], [1, 0xFF]])));
-    const XF = { text: 15, bold: 16, money: 17, boldMoney: 18, wrap: 19 };
+    const XF = { text: 15, bold: 16, money: 17, boldMoney: 18, wrap: 19, diff: 20, boldDiff: 21 };
     const sheetBufs = sheets.map(sh => {
       const out = [bof(0x10)];
       const nRows = sh.rows.length, nCols = Math.max(1, ...sh.rows.map(r => r.length));
@@ -2582,23 +2586,25 @@
     const day = nkDayStr();
     const H = (t) => ({ v: t, s: "bold" });
     const s1 = [[H("Кривой Рог — накладные за " + day)], [],
-      [H("№"), H("Точка маршрута"), H("№ накладной"), H("Клиент (по накладной)"), H("Сумма накладной"), H("Долг клиента"), H("Бой, шт"), H("Списание (бой), грн"), H("Оплачено"), H("Фото")]];
+      [H("№"), H("Точка маршрута"), H("№ накладной"), H("Клиент (по накладной)"), H("Сумма накладной"), H("Долг клиента"), H("Бой, шт"), H("Списание (бой), грн"), H("Оплачено"), H("Переплата + / недоплата −"), H("Фото")]];
     const s2 = [[H("Кривой Рог — бой за " + day)], [],
       [H("№"), H("Клиент"), H("№ накладной"), H("Товар"), H("Бой, шт"), H("Цена"), H("Списание, грн")]];
     const t = nkTotals();
+    let diffSum = 0, diffN = 0;
     NK.list.forEach((r, i) => {
       const no = i + 1, photo = "foto_" + pad(no) + ".jpg";
-      const q = nkBoyQty(r);
-      s1.push([{ v: no, s: "text" }, r.point, r.number, r.client, r.total, r.debt, q ? { v: q, s: "text" } : "", q ? -nkBoySum(r) : "", r.paid === null ? "не указано" : r.paid, photo]);
+      const q = nkBoyQty(r), diff = nkDiff(r);
+      if (diff !== null) { diffSum += diff; diffN++; }
+      s1.push([{ v: no, s: "text" }, r.point, r.number, r.client, r.total, r.debt, q ? { v: q, s: "text" } : "", q ? -nkBoySum(r) : "", r.paid === null ? "не указано" : r.paid, diff === null ? "" : { v: diff, s: "diff" }, photo]);
       (r.items || []).filter(it => nkNum(it.boy)).forEach(it => {
         s2.push([{ v: no, s: "text" }, r.point, r.number, it.name, { v: nkNum(it.boy), s: "text" }, it.price, -nkR2(nkNum(it.boy) * (nkNum(it.price) || 0))]);
       });
     });
-    s1.push([], [H("Итого"), H(NK.list.length + " накладн."), "", "", { v: nkR2(t.total), s: "boldMoney" }, "", t.boyQty ? { v: t.boyQty, s: "bold" } : "", t.boyQty ? { v: -nkR2(t.boy), s: "boldMoney" } : "", { v: nkR2(t.paid), s: "boldMoney" }]);
+    s1.push([], [H("Итого"), H(NK.list.length + " накладн."), "", "", { v: nkR2(t.total), s: "boldMoney" }, "", t.boyQty ? { v: t.boyQty, s: "bold" } : "", t.boyQty ? { v: -nkR2(t.boy), s: "boldMoney" } : "", { v: nkR2(t.paid), s: "boldMoney" }, diffN ? { v: nkR2(diffSum), s: "boldDiff" } : ""]);
     if (s2.length === 3) s2.push(["", "Боя за день нет"]);
     else s2.push([], [H("Итого"), "", "", "", { v: t.boyQty, s: "bold" }, "", { v: -nkR2(t.boy), s: "boldMoney" }]);
     return [
-      { name: "Накладные", rows: s1, widths: [5, 30, 14, 30, 18, 14, 8, 20, 13, 13] },
+      { name: "Накладные", rows: s1, widths: [5, 30, 14, 30, 18, 14, 8, 20, 13, 27, 13] },
       { name: "Бой", rows: s2, widths: [5, 30, 14, 26, 8, 10, 15] }
     ];
   }
