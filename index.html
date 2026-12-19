@@ -1035,7 +1035,7 @@
   const STORAGE_KEY = "driver_nav_mobile_v5";
   const DISP_KEY = "driver_nav_dispatch_v1";
 
-  const PTS_KEY = "nav_kr_points_v1";
+  const PTS_KEY = "nav_kr_points_v1", APP_CITY = "Кривой Рог";
   const PTS_INFO = (() => { try { return JSON.parse(localStorage.getItem(PTS_KEY) || "null") || {}; } catch (e) { return {}; } })();
   const DEFAULT_POINTS = Array.isArray(PTS_INFO.points) ? PTS_INFO.points : [];
 
@@ -2366,7 +2366,8 @@
       // Слова сравниваем по началу (4 буквы) и со склеенным названием: «сев гок» = «севгок»
       let sc = 0;
       cw.forEach((w, k) => { if (pj.includes(w.slice(0, 4))) sc += k === 0 ? 2 : 1; });
-      pw.forEach(w => { if (!cj.includes(w.slice(0, 4))) sc -= 0.25; });
+      // «Посёлок · Имя»: если посёлка в накладной нет, это не ошибка — сверяем только имя
+      nkWords(String(p.title).split("·").pop()).forEach(w => { if (!cj.includes(w.slice(0, 4))) sc -= 0.25; });
       if (sc > bestScore) { best = i; bestScore = sc; tie = false; }
       else if (sc === bestScore && sc > 0) {
         // Из одинаковых предпочитаем ещё не обслуженную точку, ближе к текущей
@@ -2833,6 +2834,7 @@
     const pts = Array.isArray(data) ? data : data && data.points;
     const good = Array.isArray(pts) && pts.length && pts.every(p => p && p.uid && p.title);
     if (!good) { $("setPtsInfo").textContent = "❌ В файле нет списка точек."; return; }
+    if (data && data.city && data.city !== APP_CITY) { $("setPtsInfo").textContent = "❌ Это точки другого города: " + data.city + ". Здесь нужен файл «" + APP_CITY + "»."; return; }
     if (DEFAULT_POINTS.length) {
       setDlg.close();
       const ok = await askConfirm("Заменить список точек новым (" + pts.length + " шт.)? Отметки «Пройдено» у тех же клиентов останутся.", "Заменить");
