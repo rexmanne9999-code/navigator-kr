@@ -38,6 +38,13 @@
       --red-soft: #2a1215;
       --red-border: #7f1d1d;
       color-scheme: dark;
+      /* Безопасные зоны iPhone: часы и Dynamic Island сверху, полоска снизу */
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --pl: max(16px, env(safe-area-inset-left, 0px));
+      --pr: max(16px, env(safe-area-inset-right, 0px));
+      /* Claude сам добавляет отступ всей странице: убираем, чтобы он не удвоился */
+      padding: 0;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     [hidden] { display: none !important; }
@@ -48,9 +55,7 @@
       background: var(--bg);
       color: var(--text);
       -webkit-font-smoothing: antialiased;
-      padding-block: 12px 28px;
-      padding-left: max(16px, env(safe-area-inset-left, 0px));
-      padding-right: max(16px, env(safe-area-inset-right, 0px));
+      padding: 0 var(--pr) calc(28px + var(--sab)) var(--pl);
     }
     button, input, textarea { font: inherit; color: inherit; }
     button { cursor: pointer; }
@@ -365,7 +370,7 @@
     @media (hover: none) { .keys { display: none; } }
 
     .toast {
-      position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+      position: fixed; left: 50%; bottom: calc(var(--sab) + 22px);
       transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
       background: #1e293b; color: #fff; border: 1px solid var(--accent);
       padding: 11px 18px; border-radius: 14px; font-size: 14px; font-weight: 700;
@@ -424,16 +429,16 @@
     .bar-sub { font-size: 13px; font-weight: 600; opacity: 0.9; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .bar-next { min-width: 0; }
     @media (max-width: 999px) {
-      body { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+      body { padding-bottom: calc(110px + var(--sab)); }
       .action-bar {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-        padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+        padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(10px + var(--sab)) max(12px, env(safe-area-inset-left, 0px));
         background: rgba(11,17,32,0.94); border-top: 1px solid var(--border);
         -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
       }
       .action-bar > * { max-width: 560px; }
       #driverView[hidden] + .action-bar { display: none; }
-      .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); }
+      .toast { bottom: calc(var(--sab) + 100px); }
     }
     .list-title { margin-bottom: 8px; }
     .item { padding: 10px 12px; gap: 12px; justify-content: flex-start; margin-bottom: 6px; border-radius: 14px; }
@@ -468,18 +473,122 @@
       .big { font-size: 17px; }
       .seg button { font-size: 13px; }
     }
+    /* ---------- Значки ---------- */
+    .ic { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+    /* ---------- Шапка: одна строка, всегда ниже часов и Dynamic Island ---------- */
+    .app-head {
+      position: sticky; top: 0; z-index: 40;
+      margin: 0 calc(-1 * var(--pr)) 0 calc(-1 * var(--pl));
+      padding: calc(var(--sat) + 8px) var(--pr) 8px var(--pl);
+      background: var(--bg); border-bottom: 1px solid var(--border);
+    }
+    .app-city { flex: 1; }
+    .mode-mini { flex: none; }
+    .mode-mini button { font-size: 13px; padding: 6px 10px; }
+
+    /* ---------- Вкладки «Текущая точка / Список» (телефон) ---------- */
+    .tabs button { min-height: 44px; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .tabs button.active { background: var(--card-3); color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+    .tabs button span { opacity: 0.7; }
+    @media (max-width: 999px) {
+      body[data-view="list"] .layout > .col, body[data-view="main"] .side { display: none; }
+      body[data-view="list"] { padding-bottom: calc(28px + var(--sab)); }
+      .layout > .side { margin-top: 0; }
+      .side .list-card { background: none; border: 0; padding: 0; border-radius: 0; }
+      .side .list-title { display: none; }
+    }
+    @media (min-width: 1000px) {
+      .tabs { display: none; }
+      .side { top: calc(var(--sat) + 72px); max-height: calc(100vh - 84px); }
+      .side .list-card { max-height: calc(100vh - 84px); }
+    }
+
+    /* ---------- Карточка клиента ---------- */
+    .hero { padding: 16px; }
+    .hero h1 { font-size: clamp(22px, 6.8vw, 28px); line-height: 1.2; overflow-wrap: anywhere; }
+    .hero h1.long { font-size: 20px; line-height: 1.3; }
+    .phone-call { min-width: 0; min-height: 64px; gap: 12px; padding: 10px 16px; }
+    .phone-call .ic, .hero .big .ic { width: 24px; height: 24px; }
+    .phone-call > span { min-width: 0; white-space: nowrap; font-size: clamp(15px, 4.6vw, 19px); }
+    .btn-copy { display: grid; place-items: center; }
+    @media (max-width: 350px) { .phone-call { gap: 8px; padding-inline: 10px; } .phone-call > span { font-size: 14px; } .btn-copy { width: 46px; } .phone-row { gap: 8px; } }
+    .hero .big { min-height: 60px; padding: 12px 16px; margin: 0; }
+    .no-phone { display: flex; gap: 8px; line-height: 1.4; }
+    .no-phone .ic { margin-top: 1px; }
+    .btn-nakl, .btn-nakl.has {
+      min-height: 52px; justify-content: flex-start; padding: 8px 14px; gap: 10px;
+      background: var(--card-2); border: 1px solid var(--border); color: var(--text); font-size: 15px; font-weight: 700; text-align: left;
+    }
+    .btn-nakl .ic { color: var(--accent); }
+    .btn-nakl.has .ic:first-child { color: var(--green-text); }
+    .btn-nakl .nk-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+    .btn-nakl .ic:last-child { color: var(--muted); }
+
+    /* ---------- Маленькие бейджи ---------- */
+    .tag { flex: none; display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; line-height: 1.35; font-weight: 700; white-space: nowrap; }
+    .tag.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .tag.bad { background: rgba(248, 113, 113, 0.16); color: var(--red-text); }
+    .tag.ok { background: rgba(34, 197, 94, 0.16); color: var(--green-text); }
+
+    /* ---------- «Ещё действия» ---------- */
+    .more-body .btn-plain { display: flex; align-items: center; gap: 10px; text-align: left; background: var(--card-2); min-height: 52px; padding: 8px 12px; font-size: 14px; line-height: 1.25; }
+    .more-body .btn-plain .ic { color: var(--muted); }
+    .more-body .btn-plain:disabled { opacity: 0.4; }
+
+    /* ---------- Строки списка ---------- */
+    .chips { display: flex; }
+    .chips button { flex: 1; min-height: 40px; padding: 7px 4px; white-space: nowrap; }
+    .item, .item.done { min-height: 62px; padding: 8px 12px; }
+    .item.current { border-width: 1px; box-shadow: inset 0 0 0 1px var(--accent); }
+    .item .num, .item.done .num { width: 34px; height: 34px; font-size: 14px; }
+    .item-title, .item.done .item-title {
+      font-size: 16px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .item-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; }
+    .item-meta .m { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item .go { display: grid; place-items: center; }
+    .item .go .ic { width: 18px; height: 18px; }
+
+    /* ---------- Кнопки под списком: сетка 2×2 ---------- */
+    .tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+    .tools-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .tool {
+      display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 56px; padding: 8px 12px; text-align: left;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 14px;
+      color: var(--text); font-size: 14px; font-weight: 700; line-height: 1.25;
+    }
+    .tool .ic { width: 20px; height: 20px; color: var(--muted); }
+    .tool + .more-tools, #btnFullRoute { margin-top: 8px; }
+    .more-tools { margin-top: 16px; }
+    .more-tools summary { min-height: 44px; }
+
+    /* ---------- Нижняя панель и окна ---------- */
+    .bar-prev { display: grid; place-items: center; }
+    .bar-prev .ic { width: 26px; height: 26px; }
+    .bar-main { display: flex; align-items: center; gap: 8px; }
+    dialog { max-height: calc(100dvh - 2 * var(--sat) - 24px); }
+    dialog .dlg, #importDialog .dlg, #naklDialog .dlg, #dayDialog .dlg { max-height: calc(100dvh - 2 * var(--sat) - 26px); overflow: auto; }
   </style>
 </head>
-<body>
+<body data-view="main">
+<svg class="sprite" aria-hidden="true"><symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.200 2 2 0 0 1 4.100 2h3a2 2 0 0 1 2 1.700c.1 1 .4 1.900.7 2.800a2 2 0 0 1-.5 2.100L8.100 9.900a16 16 0 0 0 6 6l1.300-1.300a2 2 0 0 1 2.100-.4c.9.3 1.800.6 2.800.7a2 2 0 0 1 1.700 2z"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></symbol><symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3v18l2.500-1.500L10 21l2-1.500L14 21l2.500-1.500L19 21V3z"/><path d="M9 8h6M9 12h6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-start" viewBox="0 0 24 24"><path d="M19 20L9 12l10-8zM5 19V5"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol><symbol id="i-report" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol><symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h8.500a3.500 3.500 0 0 0 0-7h-11a3.500 3.500 0 0 1 0-7H15"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.500" cy="15.500" r="4.500"/><path d="M10.700 12.300L21 2M16 7l3 3"/></symbol><symbol id="i-nophone" viewBox="0 0 24 24"><path d="M5 2h14v20H5zM12 18h.01M2 2l20 20"/></symbol></svg>
 <div class="wrap col">
 
   <header class="app-head">
-    <div class="app-city">📍 Кривой Рог</div>
+    <div class="app-city">Кривой Рог</div>
     <div class="mode-mini" id="modeSwitch" role="group" aria-label="Режим">
       <button data-mode="driver">Водитель</button>
       <button data-mode="dispatcher">Диспетчер</button>
     </div>
   </header>
+
+  <div class="seg tabs" id="viewTabs" role="group" aria-label="Что показать">
+    <button type="button" data-view="main" id="tabMain">Текущая точка</button>
+    <button type="button" data-view="list">Список <span id="tabCount"></span></button>
+  </div>
 
   <div class="layout">
     <div class="col">
@@ -496,22 +605,21 @@
           <h1 id="heroTitle"></h1>
           <div class="hero-note" id="heroCoords"></div>
           <div class="phones" id="heroPhones"></div>
-          <a id="btnOpenMap" class="big blue" href="#" target="_blank" rel="noopener noreferrer">🗺️ <span id="openMapText">Открыть карту</span></a>
-          <button type="button" class="btn-nakl" id="btnNakl">📷 <span id="naklText">Фото накладной</span></button>
+          <a id="btnOpenMap" class="big blue" href="#" target="_blank" rel="noopener noreferrer"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg><span id="openMapText">Открыть карту</span></a>
+          <button type="button" class="btn-nakl" id="btnNakl"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span class="nk-t" id="naklText">Фото накладной</span><span class="tag bad" id="naklBoy" hidden></span><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
         </section>
-
-        <button class="btn-gps" id="btnGps">📡 Сообщить диспетчеру, где я</button>
 
         <details class="more" id="driverMore">
           <summary>Ещё действия</summary>
           <div class="more-body">
+            <button class="btn-plain" id="btnGps"><svg class="ic" aria-hidden="true"><use href="#i-send"/></svg><span>Сообщить диспетчеру, где я</span></button>
             <div class="more-grid">
-              <button class="btn-plain" id="btnToggleDone">✓ Отметить</button>
-              <button class="btn-plain" id="btnEdit">✏️ Изменить место / тел.</button>
-              <button class="btn-plain" id="btnCopyAddr">📋 Копировать адрес</button>
-              <button class="btn-plain" id="btnAdd">➕ Доп. точка</button>
-              <button class="btn-plain" id="btnResetStart">⏮ В начало (№1)</button>
-              <button class="btn-plain" id="btnNext">Пропустить ›</button>
+              <button class="btn-plain" id="btnToggleDone"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span id="toggleText">Отметить без перехода</span></button>
+              <button class="btn-plain" id="btnEdit"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg><span>Изменить место / тел.</span></button>
+              <button class="btn-plain" id="btnCopyAddr"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Копировать адрес</span></button>
+              <button class="btn-plain" id="btnAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>Доп. точка</span></button>
+              <button class="btn-plain" id="btnResetStart"><svg class="ic" aria-hidden="true"><use href="#i-start"/></svg><span>В начало (№1)</span></button>
+              <button class="btn-plain" id="btnNext"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg><span>Пропустить точку</span></button>
             </div>
             <button class="btn-del" id="btnDelete" hidden>🗑️ Удалить эту доп. точку</button>
             <div class="more-label">Открывать маршрут в:</div>
@@ -526,8 +634,8 @@
         </details>
 
         <div class="action-bar">
-          <button class="bar-prev" id="btnPrev" aria-label="Предыдущая точка">‹</button>
-          <a id="btnNextAndMap" class="bar-next" href="#" target="_blank" rel="noopener noreferrer"><span class="bar-main">✅ Доставлено</span><span class="bar-sub" id="nextMapText">дальше: Накл №2 + карта</span></a>
+          <button class="bar-prev" id="btnPrev" aria-label="Предыдущая точка"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <a id="btnNextAndMap" class="bar-next" href="#" target="_blank" rel="noopener noreferrer"><span class="bar-main"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Доставлено</span><span class="bar-sub" id="nextMapText">дальше: Накл №2 + карта</span></a>
         </div>
 
         <div class="keys">
@@ -568,7 +676,7 @@
 
         <section class="disp-card">
           <h2>📡 Где водитель</h2>
-          <p>1. Водитель нажимает у себя «Сообщить диспетчеру, где я» и пересылает вам сообщение в Viber или Telegram.<br>2. Если нужно точное место — водитель отправляет в том же чате «Геопозицию» (скрепка → Геопозиция).<br>3. Скопируйте сообщение или ссылку на геопозицию и вставьте сюда.</p>
+          <p>1. Водитель нажимает у себя «Ещё действия» → «Сообщить диспетчеру, где я» и пересылает вам сообщение в Viber или Telegram.<br>2. Если нужно точное место — водитель отправляет в том же чате «Геопозицию» (скрепка → Геопозиция).<br>3. Скопируйте сообщение или ссылку на геопозицию и вставьте сюда.</p>
           <textarea id="dispInput" placeholder="Нажмите сюда и выберите «Вставить»"></textarea>
           <div class="disp-btns" style="grid-template-columns:1fr">
             <button class="btn-amber" id="btnShowDriver">Показать водителя</button>
@@ -586,24 +694,24 @@
     <!-- ================= СПИСОК НАКЛАДНЫХ ================= -->
     <div class="side">
       <section class="list-card">
-        <div class="list-title">📋 Все накладные маршрута:</div>
+        <div class="list-title">Точки маршрута</div>
         <div class="sync-line" id="syncLine">📱 Отметки хранятся на этом телефоне</div>
         <div><div class="chips" id="filterChips">
           <button data-filter="all">Все <span id="cntAll"></span></button>
           <button data-filter="todo">Осталось <span id="cntTodo"></span></button>
           <button data-filter="done">Пройдено <span id="cntDone"></span></button>
         </div></div>
-        <input type="search" class="search" id="searchInput" placeholder="Поиск по имени, адресу, телефону, №…" autocomplete="off" />
+        <input type="search" class="search" id="searchInput" placeholder="Имя, адрес, телефон или №" autocomplete="off" />
         <div id="pointsList"></div>
-        <div class="tools-row">
-          <button class="btn-report" id="btnReport">📄 Отчёт за день</button>
-          <button class="btn-report" id="btnImport">📥 Новый маршрут</button>
+        <div class="tools-grid">
+          <button class="tool" id="btnReport"><svg class="ic" aria-hidden="true"><use href="#i-report"/></svg><span>Отчёт за день</span></button>
+          <button class="tool" id="btnImport"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg><span>Новый маршрут</span></button>
+          <button class="tool" id="btnDay"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span id="dayBtnText">Накладные за день</span></button>
+          <button class="tool" id="btnSet"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><span>Ключ и точки</span></button>
         </div>
-        <button class="btn-report" id="btnDay">🧾 Накладные за день</button>
-        <button class="btn-report" id="btnSet">⚙️ Ключ и точки</button>
-        <button class="btn-report" id="btnFullRoute" hidden>↩️ Вернуть полный маршрут</button>
+        <button class="tool" id="btnFullRoute" hidden><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg><span>Вернуть полный маршрут</span></button>
         <details class="more-tools" id="moreTools">
-          <summary>⚙️ Дополнительно</summary>
+          <summary>Дополнительно</summary>
           <p>Осторожно: эти кнопки удаляют данные.</p>
           <div class="list-foot">
             <button id="btnClearDone">Сбросить отметки</button>
@@ -1271,6 +1379,22 @@
   }
 
   const isDone = (pt) => state.doneUids.includes(pt.uid);
+  // Линейный значок из набора в начале страницы
+  function icon(name) {
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), use = document.createElementNS(NS, "use");
+    svg.setAttribute("class", "ic"); svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-" + name); svg.appendChild(use);
+    return svg;
+  }
+  // На телефоне видна одна вкладка: текущая точка или список. На широком экране видно обе части
+  function setView(v) {
+    document.body.dataset.view = v;
+    document.querySelectorAll("#viewTabs button").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === v);
+      b.setAttribute("aria-pressed", String(b.dataset.view === v));
+    });
+  }
+  setView("main");
   const isWide = () => window.matchMedia("(min-width: 1000px)").matches;
 
   // ---------- Отрисовка ----------
@@ -1287,6 +1411,8 @@
     $("progressLabel").textContent = done + " из " + total + " пройдено";
     document.querySelectorAll("#navSwitcher button").forEach(b => b.classList.toggle("active", b.dataset.nav === state.navApp));
     document.querySelectorAll("#filterChips button").forEach(b => b.classList.toggle("active", b.dataset.filter === state.filter));
+    $("tabMain").textContent = state.mode === "driver" ? "Текущая точка" : "Где водитель";
+    $("tabCount").textContent = "(" + total + ")";
     $("cntAll").textContent = total;
     $("cntTodo").textContent = total - done;
     $("cntDone").textContent = done;
@@ -1328,23 +1454,27 @@
     $("heroNakl").textContent = pt.nakl;
     $("heroDone").hidden = !isDone(pt);
     $("heroTitle").textContent = pt.title;
+    $("heroTitle").classList.toggle("long", pt.title.length > 45);
 
     const phones = $("heroPhones");
     phones.innerHTML = "";
     const list = (pt.phones || []).map(normalizePhone).filter(Boolean);
     if (!list.length) {
-      phones.appendChild(el("div", "no-phone", "📵 Телефона нет. Добавить: «Ещё действия» → «Изменить место / тел.»"));
+      const no = el("div", "no-phone");
+      no.append(icon("nophone"), el("span", "", "Телефона нет. Добавить: «Ещё действия» → «Изменить место / тел.»"));
+      phones.appendChild(no);
     }
     list.forEach(n => {
       const row = el("div", "phone-row");
       const a = el("a", "phone-call");
       const t = el("span");
       t.append(el("span", "lbl", "Позвонить"), document.createTextNode(n.label));
-      a.append("📞 ", t);
+      a.append(icon("phone"), t);
       // Внутри Claude ссылка tel: заблокирована. Открываем страницу-«звонилку» (как карты, в новом окне),
       // она сразу показывает меню «Позвонить». Номер идёт после #, на сервер он не отправляется.
       a.href = "tel:" + n.href;
-      const c = el("button", "btn-copy", "📋");
+      const c = el("button", "btn-copy");
+      c.appendChild(icon("copy"));
       c.type = "button";
       c.setAttribute("aria-label", "Скопировать номер " + n.label);
       c.onclick = () => copyText(n.href, n.label);
@@ -1371,7 +1501,7 @@
     }
     $("btnPrev").disabled = idx === 0;
     $("btnNext").disabled = idx >= total - 1;
-    $("btnToggleDone").textContent = isDone(pt) ? "↩️ Снять отметку" : "✓ Отметить без перехода";
+    $("toggleText").textContent = isDone(pt) ? "Снять отметку" : "Отметить без перехода";
     $("btnDelete").hidden = !custom;
     nkRenderDriver();
   }
@@ -1397,14 +1527,15 @@
       const meta = el("div", "item-meta");
       const parts = [];
       if (item.nakl && item.nakl !== "Накл №" + (i + 1)) parts.push(item.nakl);
-      if (done) parts.push("✓ доставлено" + (state.doneAt && state.doneAt[item.uid] ? " в " + fmtTime(state.doneAt[item.uid]) : ""));
-      else if (item.phones && item.phones.length) parts.push("📞 " + item.phones[0]);
-      meta.textContent = parts.join(" · ");
-      if (!done && !hasCoords(item) && !item.link) meta.appendChild(el("span", "warn", (parts.length ? " · " : "") + "⚠️ нет места"));
-      else if (!done && item.approx) meta.appendChild(el("span", "warn", (parts.length ? " · " : "") + "≈ место примерное"));
-      if (nkForPoint(item.uid)) meta.appendChild(el("span", "", (meta.childNodes.length ? " · " : "") + "🧾 накладная"));
+      if (done) parts.push("Доставлено" + (state.doneAt && state.doneAt[item.uid] ? " в " + fmtTime(state.doneAt[item.uid]) : ""));
+      else if (item.phones && item.phones.length) parts.push(item.phones[0]);
+      if (parts.length) meta.appendChild(el("span", "m", parts.join(" · ")));
+      if (!done && !hasCoords(item) && !item.link) meta.appendChild(el("span", "tag bad", "нет места"));
+      else if (!done && item.approx) meta.appendChild(el("span", "tag warn", "≈ примерно"));
+      if (nkForPoint(item.uid)) meta.appendChild(el("span", "tag ok", "накладная"));
       if (meta.childNodes.length) body.appendChild(meta);
-      card.append(el("div", "num", String(i + 1)), body, cur ? el("div", "status", "СЕЙЧАС") : el("div", "go", "›"));
+      const go = el("div", "go"); go.appendChild(icon("right"));
+      card.append(el("div", "num", String(i + 1)), body, cur ? el("div", "status", "Сейчас") : go);
       card.onclick = () => goTo(i);
       listEl.appendChild(card);
     });
@@ -1416,6 +1547,7 @@
     if (i < 0 || i >= state.points.length) return;
     state.currentIndex = i;
     if (state.mode !== "driver") state.mode = "driver";
+    setView("main");
     saveState();
     render();
     if (!isWide()) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1557,7 +1689,12 @@
   // ---------- Кнопки ----------
   $("modeSwitch").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    state.mode = b.dataset.mode; saveState(); render();
+    state.mode = b.dataset.mode; setView("main"); saveState(); render();
+  });
+  $("viewTabs").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    setView(b.dataset.view);
+    window.scrollTo(0, 0);
   });
   $("navSwitcher").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -1595,7 +1732,7 @@
   $("btnFullRoute").onclick = async () => {
     const full = getMaster();
     if (!(await askConfirm("Вернуть полный маршрут (" + full.length + " точек)? Отметки «Пройдено» будут сняты.", "Вернуть"))) return;
-    startRoute(clone(full));
+    startRoute(clone(full)); setView("main");
     showToast("Полный маршрут: " + full.length + " точек");
   };
   $("btnDelete").onclick = async () => {
@@ -1786,8 +1923,8 @@
   }
   const PH_ERR = {
     offline: "Нет интернета. Фото сохранено: прочитаю накладную сам, когда появится связь.",
-    no_key: "Нет ключа Claude: нажмите «⚙️ Ключ и точки» и вставьте ключ.",
-    bad_key: "Ключ Claude не подошёл. Откройте «⚙️ Ключ и точки» и вставьте ключ заново.",
+    no_key: "Нет ключа Claude: откройте «Список» → «Ключ и точки» внизу и вставьте ключ.",
+    bad_key: "Ключ Claude не подошёл. Откройте «Список» → «Ключ и точки» внизу и вставьте ключ заново.",
     no_credit: "На балансе Claude закончились деньги. Пополните баланс в кабинете Claude Console.",
     api_error: "Claude не смог прочитать фото. Переснимите ровнее.",
     bad_answer: "Claude ответил непонятно. Нажмите «Прочитать заново».",
@@ -1812,7 +1949,7 @@
         ? await Promise.race([window.claude.use("sample").catch(() => null), new Promise(ok => setTimeout(() => ok(null), 15000))]) : null;
       const lim = sample ? await sample.limits().catch(() => null) : null;
       if (!alive()) return;
-      if (!sample) fail = "Нет ключа Claude: нажмите «⚙️ Ключ и точки» внизу списка и вставьте ключ.";
+      if (!sample) fail = "Нет ключа Claude: откройте «Список» → «Ключ и точки» внизу и вставьте ключ.";
       else if (!lim || !lim.images) fail = PH_ERR.images_unavailable;
       else {
         const images = await photoParts(file, lim.images.maxCount);
@@ -1974,7 +2111,7 @@
     const n = pts.length;
     impDlg.close();
     if (!(await askConfirm("Заменить маршрут на новый (" + n + " точек)? Старые отметки «Пройдено» будут сняты. Сначала можно скопировать «Отчёт за день».", "Заменить"))) { impDlg.showModal(); return; }
-    startRoute(pts);
+    startRoute(pts); setView("main");
     showToast("Новый маршрут загружен: " + n + " точек");
   };
 
@@ -2052,7 +2189,7 @@
 
   // ---------- Клавиши (Mac) ----------
   document.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); $("searchInput").focus(); $("searchInput").select(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); setView("list"); $("searchInput").focus(); $("searchInput").select(); return; }
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) {
       if (e.key === "Escape" && t.id === "searchInput") { t.value = ""; t.blur(); renderList(); }
@@ -2182,7 +2319,7 @@
         ? await Promise.race([window.claude.use("sample").catch(() => null), new Promise(ok => setTimeout(() => ok(null), 15000))]) : null;
       const lim = sample ? await sample.limits().catch(() => null) : null;
       if (!alive()) return;
-      if (!sample) { NK.cur.pending = true; fail = "Нет ключа Claude (⚙️ Ключ и точки). Фото сохранится, прочитаю после того, как вставите ключ."; }
+      if (!sample) { NK.cur.pending = true; fail = "Нет ключа Claude («Список» → «Ключ и точки»). Фото сохранится, прочитаю после того, как вставите ключ."; }
       else if (!lim || !lim.images) fail = PH_ERR.images_unavailable;
       else {
         const images = await photoParts(file, Math.min(3, lim.images.maxCount));
@@ -2402,11 +2539,12 @@
     const r = pt ? nkForPoint(pt.uid) : null;
     const b = $("btnNakl");
     b.classList.toggle("has", !!r);
-    $("naklText").textContent = r
-      ? "Накладная ✓ · оплачено " + (r.paid !== null ? nkMoney(r.paid) : "—") + (nkBoyQty(r) ? " · бой " + nkBoyQty(r) + " шт" : "")
-      : "Фото накладной";
+    $("naklText").textContent = r ? (r.paid !== null ? "Оплачено " + nkMoney(r.paid) : "Накладная ✓ оплата не указана") : "Фото накладной";
+    const q = r ? nkBoyQty(r) : 0;
+    $("naklBoy").hidden = !q;
+    $("naklBoy").textContent = q ? "бой " + q : "";
     const n = NK.list.length;
-    $("btnDay").textContent = "🧾 Накладные за день" + (n ? " (" + n + ")" : "");
+    $("dayBtnText").textContent = "Накладные за день" + (n ? " (" + n + ")" : "");
   }
 
   // ---------- Окно «Накладные за день» ----------
@@ -2425,7 +2563,7 @@
     $("dayBoy").textContent = t.boyQty ? "−" + nkMoney(t.boy) : "0";
     $("daySub").textContent = n
       ? "Сумма накладных: " + nkMoney(t.total) + " грн." + (t.noPaid ? " Без суммы оплаты: " + t.noPaid + "." : "")
-      : "Накладных пока нет. Их фотографируют у клиента кнопкой «📷 Фото накладной».";
+      : "Накладных пока нет. Их фотографируют у клиента кнопкой «Фото накладной».";
     const box = $("dayList");
     box.innerHTML = "";
     NK.list.forEach((r, i) => {
