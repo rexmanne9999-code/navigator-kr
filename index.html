@@ -314,7 +314,12 @@
     .imp-row.ph button { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); font-size: 16px; cursor: pointer; }
     .imp-row select, .ph-add { width: 100%; min-height: 44px; margin-top: 6px; padding: 8px; border-radius: 10px; border: 1px solid var(--accent); background: var(--bg); color: var(--text); font-size: 16px; }
     .ph-add { margin-top: 0; border-color: var(--border); }
-    .ph-prev { display: block; max-width: 100%; max-height: 38vh; margin: 0 auto; border-radius: 12px; border: 1px solid var(--border); }
+    .ph-thumbs { display: grid; gap: 8px; }
+    .ph-thumb { position: relative; min-width: 0; }
+    .ph-thumb canvas { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); }
+    .ph-thumbs.one canvas { width: auto; max-width: 100%; max-height: 38vh; aspect-ratio: auto; margin: 0 auto; }
+    .ph-thumb .n { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; }
+    .ph-thumb button { position: absolute; right: 4px; top: 4px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(0,0,0,.7); color: #fff; font-size: 16px; cursor: pointer; }
     .btn-photo.again { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
     .btn-photo { width: 100%; min-height: 52px; font-size: 17px; cursor: pointer; }
     .imp-more summary { color: var(--muted); font-size: 14px; padding: 8px 0; cursor: pointer; }
@@ -768,13 +773,13 @@
 <dialog id="importDialog">
   <div class="dlg">
     <h3>📥 Новый маршрут</h3>
-    <p class="sub">Разложите накладные так, чтобы были видны имена, и сфотографируйте их. Навигатор оставит только этих клиентов и расставит их в обычном порядке объезда.</p>
-    <canvas class="ph-prev" id="phPrev" role="img" aria-label="Снимок накладных" hidden></canvas>
+    <p class="sub">Разложите накладные так, чтобы были видны имена, и сфотографируйте их. Не влезают в кадр — снимайте частями, до 4 фото. Навигатор оставит только этих клиентов и расставит их в обычном порядке объезда.</p>
+    <div class="ph-thumbs" id="phThumbs" hidden></div>
     <button type="button" class="btn-amber btn-photo" id="phRead" hidden>🔍 Распознать</button>
     <button type="button" class="btn-amber btn-photo" id="phBtn">📷 Сфотографировать накладные</button>
     <button type="button" class="btn-plain" id="phPick">🖼 Выбрать готовое фото</button>
     <input type="file" id="phFile" accept="image/jpeg,image/png,image/webp" capture="environment" hidden />
-    <input type="file" id="phGallery" accept="image/jpeg,image/png,image/webp" hidden />
+    <input type="file" id="phGallery" accept="image/jpeg,image/png,image/webp" multiple hidden />
     <select class="ph-add" id="phAdd" hidden></select>
     <details class="imp-more" id="impMore"><summary>Или вставить список текстом</summary>
     <p class="sub" style="margin:0 0 8px">Вставьте список накладных: одна строка — один клиент. В строке может быть номер накладной, имя, адрес, телефоны, координаты или ссылка на Google Maps.</p>
@@ -988,7 +993,7 @@
     }).then(() => true);
 
     const sample = {
-      limits: async () => ({ images: { maxCount: 3 } }),
+      limits: async () => ({ images: { maxCount: 12 } }),
       json: async (prompt, opts) => {
         opts = opts || {};
         const imgs = [];
@@ -1874,12 +1879,14 @@
 
   // ---------- Новый маршрут по фото накладных ----------
   // ph.items: { seen, uid, options } — uid пустой, пока человек не выбрал клиента; "-" = пропустить
-  const ph = { file: null, items: null, busy: null, run: 0 };
+  const PH_MAX = 4; // сколько фото пачки можно снять для одного маршрута
+  const ph = { files: [], thumbs: [], items: null, busy: null, run: 0 };
   const coreName = (t) => normTitle(String(t || "").replace(/^[^·]*·/, "").replace(/\([^)]*\)/g, "").replace(/\s—\s.*$/, ""));
   const optLabel = (m, i) => (i + 1) + ". " + m.title + (m.phones && m.phones[0] ? " · …" + String(m.phones[0]).slice(-4) : "");
   function photoPrompt(master) {
     return "На фото сложены товарные накладные для развозки цветов. Прочитай имя получателя (клиента) на КАЖДОЙ накладной. "
-      + "Если изображений несколько: первое — всё фото целиком, остальные — его увеличенные части с перекрытием; одну и ту же накладную считай один раз. "
+      + "Изображений может быть несколько. Водитель мог снять пачку частями (до 4 снимков, они могут перекрываться), а сразу после каждого снимка могут идти его увеличенные части. "
+      + "Накладная, которая попала на несколько изображений, — это одна накладная: считай её один раз. "
       + "Имя отправителя или поставщика, одинаковое на всех накладных, не считай клиентом.\n\n"
       + "Сопоставь каждое имя со списком клиентов ниже (id: имя). Имена могут быть на русском или украинском, с сокращениями, в другом порядке слов, от руки. "
       + "В ids укажи один id, только если уверен. Если подходят несколько клиентов (например, просто «Оля» или «Галина Андреевна») — перечисли все подходящие. "
@@ -1945,7 +1952,17 @@
     image_rejected: "Это фото не подошло. Сделайте другое.",
     images_unavailable: "Здесь нельзя отправить фото. Откройте страницу в Claude со входом."
   };
-  async function readPhoto(file) {
+  // Одна и та же накладная могла попасть на два снимка — оставляем её один раз
+  function dedupeItems(items) {
+    const seen = new Set();
+    return items.filter(x => {
+      const k = x.uid ? "u:" + x.uid : "s:" + normTitle(x.seen);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+  async function readPhoto(files) {
     const run = ++ph.run;
     ph.items = null;
     $("impText").value = ""; $("impMore").open = false;
@@ -1963,17 +1980,23 @@
       if (!sample) fail = "Нет ключа Claude: откройте «Список» → «Ключ и точки» внизу и вставьте ключ.";
       else if (!lim || !lim.images) fail = PH_ERR.images_unavailable;
       else {
-        const images = await photoParts(file, lim.images.maxCount);
-        if (!alive()) return;
+        const maxImg = lim.images.maxCount || 1;
+        if (files.length > maxImg) { fail = "Здесь можно отправить не больше " + maxImg + " фото за раз. Уберите лишние кнопкой ✕."; throw null; }
+        const per = Math.max(1, Math.floor(maxImg / files.length));
+        let images = [];
+        for (const f of files) {
+          images = images.concat(await photoParts(f, per));
+          if (!alive()) return;
+        }
         const master = getMaster();
-        const answer = await sample.json(photoPrompt(master), { images, signal, cache: false });
+        const answer = await sample.json(photoPrompt(master), { images: images.slice(0, maxImg), signal, cache: false });
         if (!alive()) return;
-        ph.items = matchPhoto(answer, master);
+        ph.items = dedupeItems(matchPhoto(answer, master));
         if (!ph.items.length) { ph.items = null; fail = "Имён на фото не нашёл. Снимите ближе и ровнее, при хорошем свете."; }
       }
     } catch (e) {
       if (!alive()) return;
-      fail = PH_ERR[e && e.code] || "Не получилось распознать. Проверьте интернет и попробуйте ещё раз.";
+      if (e !== null) fail = PH_ERR[e && e.code] || "Не получилось распознать. Проверьте интернет и попробуйте ещё раз.";
     }
     ph.busy = null;
     renderImport();
@@ -2037,43 +2060,74 @@
     ph.items.push({ seen: "", uid, options: [], manual: true });
     renderImport();
   };
-  $("phBtn").onclick = () => $("phFile").click();
+  $("phBtn").onclick = () => {
+    if (ph.items) { resetPhoto(); renderImport(); }
+    $("phFile").click();
+  };
   $("phPick").onclick = () => $("phGallery").click();
-  $("phRead").onclick = () => { if (ph.file && !ph.busy) readPhoto(ph.file); };
-  // Снимок сначала показываем: водитель видит, что имена чёткие, и сам нажимает «Распознать»
+  $("phRead").onclick = () => { if (ph.files.length && !ph.busy) readPhoto(ph.files.slice()); };
+  // Снимки сначала показываем: водитель видит, что имена чёткие, может доснять остальные накладные (до 4 фото) и сам нажимает «Распознать»
   async function takePhoto(inp) {
-    const f = inp.files[0];
+    const fs = Array.from(inp.files || []);
     inp.value = "";
-    if (!f) return;
-    resetPhoto();
-    ph.file = f;
+    if (!fs.length) return;
+    if (ph.items || ph.busy) resetPhoto();
+    const run = ph.run;
     $("impText").value = ""; $("impMore").open = false;
-    $("phPrev").width = 0;
-    renderImport();
-    try {
-      const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
-      if (ph.file === f) {
-        const c = $("phPrev"), k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+    let extra = 0;
+    for (const f of fs) {
+      if (run !== ph.run) return;
+      if (ph.files.length >= PH_MAX) { extra++; continue; }
+      const c = document.createElement("canvas");
+      c.setAttribute("role", "img");
+      c.setAttribute("aria-label", "Снимок накладных " + (ph.files.length + 1));
+      ph.files.push(f); ph.thumbs.push(c);
+      renderImport();
+      try {
+        const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+        const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
         c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
         c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-      }
-      if (bmp.close) bmp.close();
-    } catch (e) {}
-    if (ph.file === f) renderImport();
+        if (bmp.close) bmp.close();
+      } catch (e) {}
+    }
+    if (run === ph.run) renderImport();
+    if (extra) showToast("Можно не больше " + PH_MAX + " фото. Лишние не добавил.");
   }
   $("phFile").onchange = () => takePhoto($("phFile"));
   $("phGallery").onchange = () => takePhoto($("phGallery"));
-  function resetPhoto() { ph.run++; if (ph.busy) ph.busy.abort(); ph.busy = null; ph.items = null; ph.file = null; }
+  function resetPhoto() { ph.run++; if (ph.busy) ph.busy.abort(); ph.busy = null; ph.items = null; ph.files = []; ph.thumbs = []; }
+  function renderThumbs() {
+    const box = $("phThumbs"), n = ph.files.length;
+    box.innerHTML = "";
+    box.hidden = !n || !!ph.items;
+    box.classList.toggle("one", n === 1);
+    box.style.gridTemplateColumns = "repeat(" + Math.max(1, n) + ", 1fr)";
+    ph.thumbs.forEach((c, i) => {
+      const w = el("div", "ph-thumb");
+      w.appendChild(c);
+      if (n > 1) w.appendChild(el("span", "n", String(i + 1)));
+      const x = el("button", "", "✕");
+      x.type = "button"; x.disabled = !!ph.busy;
+      x.setAttribute("aria-label", "Убрать фото " + (i + 1));
+      x.onclick = () => { ph.files.splice(i, 1); ph.thumbs.splice(i, 1); renderImport(); };
+      w.appendChild(x);
+      box.appendChild(w);
+    });
+  }
 
   function renderImport() {
+    const nPh = ph.files.length;
     $("phBtn").disabled = !!ph.busy;
-    $("phBtn").textContent = ph.file ? "📷 Переснять" : "📷 Сфотографировать накладные";
-    $("phBtn").classList.toggle("again", !!ph.file);
-    $("phPick").hidden = !!ph.file;
-    $("phPrev").hidden = !ph.file || !!ph.items || !$("phPrev").width;
-    $("phRead").hidden = !ph.file || !!ph.items;
+    $("phBtn").hidden = !ph.items && nPh >= PH_MAX;
+    $("phBtn").textContent = ph.items ? "📷 Снять заново" : nPh ? "📷 Доснять ещё (" + nPh + " из " + PH_MAX + ")" : "📷 Сфотографировать накладные";
+    $("phBtn").classList.toggle("again", nPh > 0);
+    $("phPick").hidden = !!ph.items || !!ph.busy || nPh >= PH_MAX;
+    $("phPick").textContent = nPh ? "🖼 Добавить из галереи" : "🖼 Выбрать готовое фото";
+    renderThumbs();
+    $("phRead").hidden = !nPh || !!ph.items;
     $("phRead").disabled = !!ph.busy;
-    $("phRead").textContent = ph.busy ? "⏳ Читаю накладные…" : "🔍 Распознать";
+    $("phRead").textContent = ph.busy ? "⏳ Читаю накладные…" : "🔍 Распознать" + (nPh > 1 ? " (" + nPh + " фото)" : "");
     $("phAdd").hidden = !ph.items;
     if (ph.items) { renderPhoto(); return; }
     if (ph.busy) {
@@ -2082,9 +2136,11 @@
       $("impOk").disabled = true; $("impOk").textContent = "Загрузить";
       return;
     }
-    if (ph.file) {
+    if (nPh) {
       $("impList").innerHTML = "";
-      $("impSum").textContent = "Имена видно чётко? Нажмите «Распознать». Если нет, переснимите.";
+      $("impSum").textContent = nPh === 1
+        ? "Имена видно чётко? Все накладные влезли — нажмите «Распознать». Не все — «Доснять ещё». Плохой снимок уберите кнопкой ✕."
+        : "Снято фото: " + nPh + " из " + PH_MAX + ". Когда все накладные сняты, нажмите «Распознать». Накладная, попавшая на два фото, посчитается один раз.";
       $("impOk").disabled = true; $("impOk").textContent = "Загрузить";
       return;
     }
