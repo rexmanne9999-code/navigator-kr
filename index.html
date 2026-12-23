@@ -741,6 +741,10 @@
       <input type="text" id="fTitle" placeholder="Например: Доп. точка Ленина 15" />
     </div>
     <div class="field">
+      <label for="fNote">Адрес / комментарий</label>
+      <input type="text" id="fNote" placeholder="ул. Ленина 15, вход со двора" />
+    </div>
+    <div class="field">
       <label for="fCoord">Координаты</label>
       <input type="text" id="fCoord" placeholder="48.1431, 33.5660" />
       <div class="hint">48.1431, 33.5660 или 47°54'30.2"N 33°24'57.7"E. Ссылку можно вставить сюда — она перейдёт в поле ниже.</div>
@@ -1110,7 +1114,7 @@
     state.points.forEach(pt => { mine[pt.uid] = pt; });
     const out = DEFAULT_POINTS.map(d => clone(mine[d.uid] ? Object.assign({}, mine[d.uid], { nakl: d.nakl }) : d));
     state.points.forEach((pt, i) => {
-      if (!String(pt.uid).startsWith("custom_")) return;
+      if (!String(pt.uid).startsWith("custom_") || out.some(x => x.uid === pt.uid)) return;
       const at = i ? out.findIndex(x => x.uid === state.points[i - 1].uid) : -1;
       out.splice(at >= 0 ? at + 1 : out.length, 0, clone(pt));
     });
@@ -1119,15 +1123,20 @@
   const isFullRoute = () => {
     if (!state.master) return true;
     const have = new Set(state.points.map(x => x.uid));
-    return state.master.every(m => have.has(m.uid) || String(m.uid).startsWith("custom_"));
+    return state.master.every(m => have.has(m.uid));
   };
-  // Правки точек (место, телефон, имя) из маршрута на день переносим в полный список
+  // Правки точек (место, телефон, имя) и новых клиентов из маршрута на день переносим в полный список
   function foldMaster() {
     if (!state.master) return;
     if (isFullRoute()) { state.master = clone(state.points); return; }
     const mine = {};
     state.points.forEach(pt => { mine[pt.uid] = pt; });
     state.master = state.master.map(m => mine[m.uid] ? Object.assign(clone(mine[m.uid]), { nakl: m.nakl }) : m);
+    state.points.forEach((pt, i) => {
+      if (!String(pt.uid).startsWith("custom_") || state.master.some(m => m.uid === pt.uid)) return;
+      const at = i ? state.master.findIndex(m => m.uid === state.points[i - 1].uid) : -1;
+      state.master.splice(at >= 0 ? at + 1 : state.master.length, 0, clone(pt));
+    });
   }
 
   // ---------- Общий маршрут: водитель и диспетчер видят одни и те же отметки ----------
@@ -1463,6 +1472,7 @@
     $("heroNakl").textContent = pt.nakl;
     $("heroDone").hidden = !isDone(pt);
     $("heroTitle").textContent = pt.title;
+    { let n = $("heroNoteA"); if (!n) { n = document.createElement("p"); n.id = "heroNoteA"; n.className = "hero-note-a"; $("heroTitle").after(n); } n.textContent = pt.note || ""; n.hidden = !pt.note; }
     $("heroTitle").classList.toggle("long", pt.title.length > 45);
 
     const phones = $("heroPhones");
@@ -1746,6 +1756,7 @@
     saveState(); render(); showToast("Восстановлены исходные 54 точки");
   };
   $("btnFullRoute").onclick = async () => {
+    foldMaster();
     const full = getMaster();
     if (!(await askConfirm("Вернуть полный маршрут (" + full.length + " точек)? Отметки «Пройдено» будут сняты.", "Вернуть"))) return;
     startRoute(clone(full)); setView("main");
@@ -1754,7 +1765,9 @@
   $("btnDelete").onclick = async () => {
     const pt = state.points[state.currentIndex];
     if (!String(pt.uid).startsWith("custom_")) return;
-    if (!(await askConfirm("Удалить доп. точку «" + pt.title + "»?", "Удалить"))) return;
+    if (!(await askConfirm("Удалить «" + pt.title + "» совсем? Клиент пропадёт и из полного списка.", "Удалить"))) return;
+    if (state.points.length < 2) { showToast("Это единственная точка маршрута, удалить нельзя"); return; }
+    state.master = getMaster().filter(m => m.uid !== pt.uid);
     state.points.splice(state.currentIndex, 1);
     state.doneUids = state.doneUids.filter(u => u !== pt.uid);
     state.currentIndex = Math.max(0, state.currentIndex - 1);
@@ -1871,6 +1884,7 @@
   const impDlg = $("importDialog");
   let impParsed = [];
   function startRoute(points) {
+    foldMaster();
     state.master = clone(getMaster());
     state.points = points;
     state.doneUids = []; state.doneAt = {}; state.currentIndex = 0; state.filter = "all";
@@ -2195,10 +2209,11 @@
       $("fCoord").value = hasCoords(pt) ? pt.lat + ", " + pt.lon : "";
       $("fLink").value = pt.link || "";
       $("fPhones").value = (pt.phones || []).join(", ");
+      $("fNote").value = pt.note || "";
     } else {
-      $("dlgTitle").textContent = "➕ Новая доп. точка";
+      $("dlgTitle").textContent = "➕ Новая точка";
       $("dlgSub").textContent = "Будет сразу после " + pt.nakl;
-      ["fTitle", "fCoord", "fLink", "fPhones"].forEach(id => $(id).value = "");
+      ["fTitle", "fNote", "fCoord", "fLink", "fPhones"].forEach(id => $(id).value = "");
     }
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
     if (isWide()) setTimeout(() => $("fTitle").focus(), 30);
@@ -2221,6 +2236,7 @@
     const coordRaw = $("fCoord").value.trim();
     let linkRaw = $("fLink").value.trim();
     const phones = splitPhones($("fPhones").value.trim());
+    const note = $("fNote").value.trim();
     const isUrl = /^https?:\/\//i.test(coordRaw);
     if (isUrl && !linkRaw) linkRaw = coordRaw;
     let coords = null;
@@ -2234,7 +2250,7 @@
       state.points.splice(state.currentIndex + 1, 0, {
         uid: "custom_" + Date.now(),
         nakl: cur.nakl.replace(/ \(доп\.\)$/, "") + " (доп.)",
-        title, phones,
+        title, phones, note,
         lat: coords ? coords.lat : null, lon: coords ? coords.lon : null,
         link: linkRaw
       });
@@ -2249,6 +2265,7 @@
       if (moved) delete pt.approx;
       pt.link = linkRaw;
       pt.phones = phones;
+      pt.note = note;
       showToast("Точка обновлена!");
     }
     saveState(); closeDialog(); render();
@@ -2904,7 +2921,10 @@
     if (data && data.city && data.city !== APP_CITY) { $("setPtsInfo").textContent = "❌ Это точки другого города: " + data.city + ". Здесь нужен файл «" + APP_CITY + "»."; return; }
     if (DEFAULT_POINTS.length) {
       setDlg.close();
-      const ok = await askConfirm("Заменить список точек новым (" + pts.length + " шт.)? Отметки «Пройдено» у тех же клиентов останутся.", "Заменить");
+      const inFile = new Set(pts.map(p => p.uid));
+      const lost = new Set(state.points.concat(getMaster()).map(p => String(p.uid)).filter(u => u.startsWith("custom_") && !inFile.has(u))).size;
+      const ok = await askConfirm("Заменить список точек новым (" + pts.length + " шт.)? Отметки «Пройдено» у тех же клиентов останутся."
+        + (lost ? " Внимание: клиенты, добавленные на этом телефоне, пропадут, их нет в новом файле: " + lost + "." : ""), "Заменить");
       if (!ok) { openSetup(false); return; }
     }
     try {
@@ -2956,6 +2976,54 @@
   window.addEventListener("online", () => setTimeout(nkCatchUp, 2000));
   setInterval(nkCatchUp, 60000);
   setTimeout(nkCatchUp, 4000);
+
+  // ================= GPS: место клиента одной кнопкой (iPhone и Android, спутники работают без интернета) =================
+  (function () {
+    const css = document.createElement("style");
+    css.textContent = ".gps-btn{width:100%;margin-top:8px}.gps-st{margin-top:6px;font-size:14px;line-height:1.35;color:var(--muted)}"
+      + ".hero-note-a{margin:6px 0 0;color:#cbd5e1;font-size:16px;line-height:1.35;white-space:pre-wrap}.hero-note-a[hidden]{display:none}";
+    document.head.appendChild(css);
+    const field = $("fCoord").closest(".field");
+    const gps = el("button", "btn-report gps-btn", "📍 Моё местоположение (GPS)");
+    gps.type = "button"; gps.id = "gpsBtn"; gps.onclick = () => fillGps();
+    const st = el("div", "gps-st"); st.id = "gpsSt"; st.setAttribute("aria-live", "polite");
+    field.appendChild(gps); field.appendChild(st);
+    $("btnAdd").querySelector("span").textContent = "+ Добавить точку";
+    const up = el("button", "btn-plain"); up.type = "button"; up.id = "btnGpsUpd";
+    up.appendChild(el("span", "", "📍 Обновить GPS (я у клиента)"));
+    up.onclick = () => { openDialog("edit"); fillGps(); };
+    $("driverMore").querySelector(".more-grid").before(up);
+
+    // Окно закрыли, пока телефон искал спутники, — ответ не должен попасть в карточку другого клиента
+    let run = 0;
+    const stop = () => { run++; gps.disabled = false; st.textContent = ""; };
+    const close0 = dlg.close.bind(dlg);
+    dlg.close = () => { stop(); close0(); };
+    dlg.addEventListener("cancel", stop);
+
+    function fillGps() {
+      if (!navigator.geolocation) { st.textContent = "❌ На телефоне нет GPS"; return; }
+      const my = ++run;
+      gps.disabled = true;
+      st.textContent = "⏳ Ищу спутники… На улице это 10–60 секунд. Интернет не нужен.";
+      navigator.geolocation.getCurrentPosition((p) => {
+        if (my !== run) return;
+        gps.disabled = false;
+        $("fCoord").value = p.coords.latitude.toFixed(6) + ", " + p.coords.longitude.toFixed(6);
+        const acc = Math.round(p.coords.accuracy);
+        st.textContent = (acc <= 30 ? "✅" : "⚠️") + " Координаты определены, точность ±" + acc + " м."
+          + (acc > 1000 && !window.AndroidApp ? " Включите «Точная геопозиция» в настройках телефона." : acc > 30 ? " Можно нажать ещё раз, чтобы уточнить." : "") + " Нажмите «Сохранить».";
+      }, (e) => {
+        if (my !== run) return;
+        gps.disabled = false;
+        st.textContent = e.code === 1 ? (window.AndroidApp
+            ? "❌ Нет разрешения на местоположение. Разрешите его: Настройки Android → Приложения → Навигатор → Разрешения."
+            : "❌ Нет разрешения. На iPhone: Настройки → Конфиденциальность и безопасность → Службы геолокации → Сайты Safari → «При использовании».")
+          : e.code === 3 ? "❌ Спутники не найдены за минуту. Выйдите на открытое место и нажмите ещё раз."
+          : "❌ Местоположение недоступно. Проверьте, включена ли геолокация на телефоне.";
+      }, { enableHighAccuracy: true, timeout: 60000, maximumAge: 0 });
+    }
+  })();
 
   if (state.points.length) render(); else openSetup(true);
   startSync();
