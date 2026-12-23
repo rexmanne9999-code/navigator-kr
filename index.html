@@ -278,6 +278,8 @@
       padding: 12px; border-radius: 12px; font-size: 16px; outline: none;
     }
     .field input:focus { border-color: var(--accent); }
+    .hero-note-a { margin: 6px 0 0; color: #cbd5e1; font-size: 16px; line-height: 1.35; white-space: pre-wrap; }
+    .hero-note-a[hidden] { display: none; }
     .field .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .dlg-btns { display: flex; gap: 10px; }
     .dlg-btns .btn-amber { flex: 1; }
@@ -625,7 +627,7 @@
               <button class="btn-plain" id="btnToggleDone"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span id="toggleText">Отметить без перехода</span></button>
               <button class="btn-plain" id="btnEdit"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg><span>Изменить место / тел.</span></button>
               <button class="btn-plain" id="btnCopyAddr"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Копировать адрес</span></button>
-              <button class="btn-plain" id="btnAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>Доп. точка</span></button>
+              <button class="btn-plain" id="btnAdd"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>+ Добавить точку</span></button>
               <button class="btn-plain" id="btnResetStart"><svg class="ic" aria-hidden="true"><use href="#i-start"/></svg><span>В начало (№1)</span></button>
               <button class="btn-plain" id="btnNext"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg><span>Пропустить точку</span></button>
             </div>
@@ -905,6 +907,8 @@
     </div>
     <button type="button" class="btn-amber" id="setKeySave">💾 Сохранить ключ и проверить</button>
     <p class="imp-sum" id="setCost"></p>
+    <p class="imp-sum" id="setVer"></p>
+    <button type="button" class="btn-plain" id="setUpd">🔄 Обновить программу</button>
     <div class="dlg-btns">
       <button type="button" class="btn-plain" id="setClose" style="flex:1">Закрыть</button>
     </div>
@@ -918,6 +922,7 @@
   // Заменяет window.claude из артефакта: "sample" — чтение фото через Claude API (Haiku),
   // "downloads" — меню «Поделиться» iPhone, "db" (общий маршрут) — нет, всё хранится на телефоне.
   (function () {
+    window.navVersion = "20261223081522";
     const KEY = "nav_kr_api_key";
     const COST = "nav_kr_cost_v1";
     const MODEL = "claude-haiku-5-5", PRICE_IN = 0.10, PRICE_OUT = 0.50; // $ за 1 млн токенов
@@ -1038,7 +1043,20 @@
       }
     };
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+      // Новая версия вытесняет старую сама: проверяем при запуске и при возврате в программу.
+      // Перезагружаемся, только когда закрыты все окна, чтобы не потерять фото и недописанную точку.
+      const sw = navigator.serviceWorker;
+      let fresh = false;
+      const swap = () => { if (fresh && document.visibilityState === "visible" && !document.querySelector("dialog[open]")) { fresh = false; location.reload(); } };
+      sw.addEventListener("message", (e) => {
+        if (!e.data || e.data.type !== "nav-new") return;
+        if (e.ports[0]) e.ports[0].postMessage("ok");
+        if (e.data.ver !== window.navVersion) { fresh = true; swap(); }
+      });
+      setInterval(swap, 3000);
+      window.addEventListener("load", () => sw.register("sw.js").then((reg) => {
+        document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+      }).catch(() => {}));
     }
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   })();
@@ -2879,6 +2897,9 @@
     const n = DEFAULT_POINTS.length;
     $("setPtsInfo").textContent = n ? "Загружено точек: " + n + (PTS_INFO.city ? " (" + PTS_INFO.city + (PTS_INFO.saved ? ", файл от " + PTS_INFO.saved : "") + ")" : "") + ". Новый файл заменит список." : "Точек нет. Загрузите файл точек, который прислал офис (…json).";
     $("setCost").textContent = window.navCostLine();
+    const v = window.navVersion;
+    $("setVer").textContent = "Версия " + v.slice(6, 8) + "." + v.slice(4, 6) + "." + v.slice(0, 4) + ", " + v.slice(8, 10) + ":" + v.slice(10, 12);
+    $("setUpd").hidden = !!window.AndroidApp;
     $("setClose").hidden = !!first && !n;
     $("setFirst").hidden = !first;
   }
@@ -2887,6 +2908,10 @@
     if (!setDlg.open) { if (typeof setDlg.showModal === "function") setDlg.showModal(); else setDlg.setAttribute("open", ""); }
   }
   $("btnSet").onclick = () => openSetup(false);
+  $("setUpd").onclick = () => {
+    if (navigator.onLine === false) { $("setVer").textContent = "❌ Нет интернета. Обновление скачается, когда появится связь."; return; }
+    location.reload();
+  };
   $("setClose").onclick = () => { if (DEFAULT_POINTS.length) setDlg.close(); };
   setDlg.addEventListener("cancel", (e) => { if (!DEFAULT_POINTS.length) e.preventDefault(); });
   $("setKeySave").onclick = async () => {
@@ -2980,15 +3005,13 @@
   // ================= GPS: место клиента одной кнопкой (iPhone и Android, спутники работают без интернета) =================
   (function () {
     const css = document.createElement("style");
-    css.textContent = ".gps-btn{width:100%;margin-top:8px}.gps-st{margin-top:6px;font-size:14px;line-height:1.35;color:var(--muted)}"
-      + ".hero-note-a{margin:6px 0 0;color:#cbd5e1;font-size:16px;line-height:1.35;white-space:pre-wrap}.hero-note-a[hidden]{display:none}";
+    css.textContent = ".gps-btn{width:100%;margin-top:8px}.gps-st{margin-top:6px;font-size:14px;line-height:1.35;color:var(--muted)}";
     document.head.appendChild(css);
     const field = $("fCoord").closest(".field");
     const gps = el("button", "btn-report gps-btn", "📍 Моё местоположение (GPS)");
     gps.type = "button"; gps.id = "gpsBtn"; gps.onclick = () => fillGps();
     const st = el("div", "gps-st"); st.id = "gpsSt"; st.setAttribute("aria-live", "polite");
     field.appendChild(gps); field.appendChild(st);
-    $("btnAdd").querySelector("span").textContent = "+ Добавить точку";
     const up = el("button", "btn-plain"); up.type = "button"; up.id = "btnGpsUpd";
     up.appendChild(el("span", "", "📍 Обновить GPS (я у клиента)"));
     up.onclick = () => { openDialog("edit"); fillGps(); };
