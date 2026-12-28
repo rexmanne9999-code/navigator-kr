@@ -990,7 +990,7 @@
   // Заменяет window.claude из артефакта: "sample" — чтение фото через Claude API (Haiku),
   // "downloads" — меню «Поделиться» iPhone, "db" (общий маршрут) — нет, всё хранится на телефоне.
   (function () {
-    window.navVersion = "20261224235301";
+    window.navVersion = "20261228180035";
     const KEY = "nav_kr_api_key";
     const COST = "nav_kr_cost_v1";
     const MODEL = "claude-haiku-5-5", PRICE_IN = 0.10, PRICE_OUT = 0.50; // $ за 1 млн токенов
@@ -3112,6 +3112,11 @@
       navigator.geolocation.getCurrentPosition((p) => {
         if (my !== run) return;
         gps.disabled = false;
+        const la = p.coords.latitude, lo = p.coords.longitude;
+        if (!(la > 44 && la < 52.6 && lo > 21.9 && lo < 40.5)) { // подмена GPS: чужое место клиенту не записываем
+          st.textContent = "❌ GPS показывает место не в Украине: похоже, сигнал подменяют. Координаты не записаны. Попробуйте позже или вставьте их из карты.";
+          return;
+        }
         $("fCoord").value = p.coords.latitude.toFixed(6) + ", " + p.coords.longitude.toFixed(6);
         const acc = Math.round(p.coords.accuracy);
         st.textContent = (acc <= 30 ? "✅" : "⚠️") + " Координаты определены, точность ±" + acc + " м."
@@ -3126,6 +3131,247 @@
           : "❌ Местоположение недоступно. Проверьте, включена ли геолокация на телефоне.";
       }, { enableHighAccuracy: true, timeout: 60000, maximumAge: 0 });
     }
+  })();
+
+  // ================= iPhone: смена, место машины уходит в облако (в Android этим занимается Track.java) =================
+  // Адрес ящика и ключ шифра приходят по ссылке с карты и лежат только в этом телефоне. В коде их нет.
+  if (!window.AndroidApp) (function () {
+    const KEY = PTS_KEY.replace("points", "track"), MAX_SHIFT = 14 * 3600, enc = new TextEncoder();
+    const LINK = /(?:^|[#&])t=([a-z0-9-]+\.[a-z0-9-]+)~([\w-]{43})~([\w-]{43})~([\w-]{43})~([A-Z0-9]*)$/;
+    let T = {};
+    try { T = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) { }
+    T.q = T.q || [];
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(T)); } catch (e) { err = "В телефоне нет места, путь может потеряться"; } };
+    const now = () => Math.floor(Date.now() / 1000);
+    const hm = (t) => new Date(t * 1000).toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
+    let err = "", watch = null, lock = null, fix = null, rough = null, fakeAt = 0, saved = null, busy = false;
+
+    // ---------- шифр: пара к unseal в slezhenie/oblako.py ----------
+    async function hmac(k) {
+      const c = await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      return async (d) => new Uint8Array(await crypto.subtle.sign("HMAC", c, d));
+    }
+    function pack(d) { // оболочка zlib без сжатия: записи маленькие
+      const parts = [Uint8Array.of(0x78, 1)];
+      for (let i = 0; i === 0 || i < d.length; i += 65535) {
+        const b = d.subarray(i, i + 65535), n = b.length;
+        parts.push(Uint8Array.of(i + 65535 >= d.length ? 1 : 0, n & 255, n >> 8, ~n & 255, (~n >> 8) & 255), b);
+      }
+      let a = 1, s = 0;
+      for (const x of d) { a = (a + x) % 65521; s = (s + a) % 65521; }
+      parts.push(Uint8Array.of(s >> 8, s & 255, a >> 8, a & 255));
+      return join(parts);
+    }
+    function join(parts) {
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let at = 0;
+      for (const p of parts) { out.set(p, at); at += p.length; }
+      return out;
+    }
+    async function seal(key, obj) {
+      const root = await hmac(enc.encode(key)), e = await hmac(await root(enc.encode("enc"))), m = await hmac(await root(enc.encode("mac")));
+      const iv = crypto.getRandomValues(new Uint8Array(16)), d = pack(enc.encode(JSON.stringify(obj)));
+      await Promise.all(Array.from({ length: Math.ceil(d.length / 32) }, async (_, i) => {
+        const n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, i);
+        const s = await e(join([iv, n]));
+        for (let j = 0; j < 32 && i * 32 + j < d.length; j++) d[i * 32 + j] ^= s[j];
+      }));
+      const body = join([iv, d]);
+      let s = "";
+      for (const x of join([body, await m(body)])) s += String.fromCharCode(x);
+      return btoa(s);
+    }
+
+    // ---------- отправка ----------
+    async function http(url, opt) {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+      try { return await fetch(url, Object.assign({ signal: c.signal, cache: "no-store" }, opt)); } finally { clearTimeout(t); }
+    }
+    /** true — запись в облаке, false — офис отключил телефон; нет связи — ошибка. */
+    async function mail(box, obj) {
+      const r = await http(box.url + "/m.json?print=silent", { method: "POST", body: JSON.stringify({ c: await seal(box.key, obj), t: { ".sv": "timestamp" } }) });
+      if (r.ok) return true;
+      if (r.status === 401) {
+        const s = await http(box.url + "/stop.json");
+        if (s.ok && (await s.json()) === true) return false;
+      }
+      throw new Error("облако " + r.status);
+    }
+    async function flush() {
+      if (busy || !T.url || (!T.on && !T.q.length && !T.bye)) return;
+      busy = true;
+      try {
+        do {
+          const part = T.q.slice(0, 100), last = part.length === T.q.length, box = T.url;
+          const body = { on: !!T.on || !last, points: part, wall: now(), fake: !!T.on && now() - fakeAt < 60 };
+          if (T.on && last && rough && now() - rough.at < 120) body.rough = [rough.lat, rough.lon, rough.acc, now() - rough.at];
+          const ok = await mail(T, body);
+          if (T.url !== box) return; // пока отправляли, слежение отключили
+          if (!ok) { unpair(); err = "Офис отключил этот телефон"; break; }
+          T.q.splice(0, part.length); T.sent = now(); err = "";
+          if (!body.on) T.bye = false;
+          save();
+        } while (T.q.length);
+      } catch (e) { err = "Нет связи с облаком, путь хранится в телефоне"; }
+      finally { busy = false; paint(); if (T.bye && !err) setTimeout(flush, 0); } // смену закончили, пока шла отправка
+    }
+    function unpair() { halt(); T = { q: [] }; save(); }
+
+    // ---------- место ----------
+    const far = (a, b) => {
+      const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r;
+      return Math.hypot(x, y) * 6371000;
+    };
+    function onPlace(p) {
+      if (!T.on) return;
+      const c = p.coords, t = Math.min(now(), Math.floor(p.timestamp / 1000)), l = { lat: +c.latitude.toFixed(6), lon: +c.longitude.toFixed(6), acc: Math.round(c.accuracy), at: t };
+      if (now() - t > 60) return; // старое место из памяти телефона
+      if (!(l.lat >= 44 && l.lat <= 52.5 && l.lon >= 22 && l.lon <= 40.5)) { fakeAt = now(); paint(); return; }
+      if (l.acc > 100) { rough = l; paint(); return; } // только «примерно», в путь не идёт
+      const kmh = c.speed > 0 ? Math.round(c.speed * 3.6) : 0, dt = saved ? t - saved.at : 1e9;
+      fix = l; rough = null; fakeAt = 0;
+      if (dt >= 120 || (dt >= 10 && (kmh > 5 || far(saved, l) > Math.max(30, l.acc)))) {
+        saved = l;
+        T.q.push([t, l.lat, l.lon, kmh, l.acc, T.shift]);
+        save();
+      }
+      paint();
+    }
+    function onFail(e) {
+      if (e.code === 1) err = "Нет разрешения на геопозицию: Настройки iPhone → Конфиденциальность → Службы геолокации → Сайты Safari → «При использовании»";
+      paint();
+    }
+    async function awake() { // пока идёт смена и навигатор открыт, экран не гаснет
+      try { if (navigator.wakeLock && T.on && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen"); } catch (e) { }
+    }
+    function listen() {
+      if (watch !== null) navigator.geolocation.clearWatch(watch);
+      watch = navigator.geolocation.watchPosition(onPlace, onFail, { enableHighAccuracy: true, timeout: 60000, maximumAge: 0 });
+      awake();
+    }
+    function halt() {
+      if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; }
+      if (lock) { lock.release().catch(() => { }); lock = null; }
+      fix = rough = saved = null; fakeAt = 0;
+    }
+    function begin() { T.on = true; T.shift = now(); err = ""; save(); listen(); paint(); flush(); }
+    function end() { halt(); T.on = false; T.bye = true; save(); paint(); flush(); }
+
+    // ---------- экран ----------
+    const st = document.createElement("style");
+    st.textContent = `
+      #shiftCard{border:1px solid var(--border);border-radius:16px;padding:12px 14px;background:var(--card);color:var(--text);display:flex;align-items:center;gap:12px}
+      #shiftCard[hidden]{display:none}
+      #shiftCard .sh-txt{flex:1;min-width:0;font-size:14px;line-height:1.35;color:var(--text-2)}
+      #shiftCard .sh-txt b{display:flex;align-items:center;gap:8px;font-size:17px;color:var(--text)}
+      #shiftCard .sh-txt b::before{content:"";width:10px;height:10px;border-radius:50%;flex:none;background:var(--muted)}
+      #shiftCard.on .sh-txt b::before{background:#22c55e}#shiftCard.on.wait .sh-txt b::before{background:var(--warn)}
+      #shiftCard button{min-height:48px;padding:0 16px;border:0;border-radius:12px;font-size:16px;font-weight:600;color:var(--text);background:var(--card-3);box-shadow:inset 0 0 0 1px var(--line);white-space:nowrap}
+      #shiftCard.on button{color:var(--red-text);box-shadow:inset 0 0 0 1px var(--red-border)}
+      .tr-dlg{border:0;border-radius:18px;padding:20px;width:min(400px,92vw);background:var(--card);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+      .tr-dlg::backdrop{background:#000a}.tr-dlg h2{margin:0 0 10px;font-size:20px}.tr-dlg p{line-height:1.45;margin:0 0 14px}
+      .tr-dlg input{width:100%;box-sizing:border-box;margin:0 0 14px;padding:12px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:#0d1117;color:#fff}
+      .tr-dlg .tr-err{color:#fca5a5}.tr-dlg .tr-err:empty{display:none}.tr-dlg .tr-b{display:flex;gap:10px}.tr-dlg .tr-b button{flex:1;min-height:50px;border:0;border-radius:12px;font-size:16px;font-weight:600;background:var(--card-3);color:var(--text)}
+      .tr-dlg .tr-b button.yes{background:var(--blue);color:#fff}.tr-dlg .tr-b button.yes.stop{background:#b91c1c}.tr-dlg .tr-b button:disabled{background:var(--card-2);color:var(--muted)}`;
+    document.head.appendChild(st);
+    const card = el("section"); card.id = "shiftCard"; card.setAttribute("aria-label", "Смена");
+    const txt = el("div", "sh-txt"), head = el("b"), sub = el("span"), B = el("button");
+    B.type = "button"; txt.append(head, sub); card.append(txt, B);
+    $("viewTabs").before(card);
+    const pairB = el("button", "btn-report"); pairB.type = "button"; pairB.id = "trackPair";
+    $("setCost").before(pairB);
+
+    function paint() {
+      card.hidden = !T.url && !err;
+      B.hidden = !T.url;
+      pairB.textContent = T.url ? "🚚 Отключить слежение (" + T.car + ")" : "🚚 Подключить слежение";
+      const seek = !fix || now() - fix.at > 150, fake = now() - fakeAt < 60;
+      card.classList.toggle("on", !!T.on); card.classList.toggle("wait", !!T.on && (seek || !!err));
+      head.textContent = T.on ? "Смена с " + hm(T.shift) : T.url ? "Смена не начата" : "Слежение";
+      B.textContent = T.on ? "Закончить" : "Начать смену";
+      const wait = T.q.length && (!T.on || err) ? ". Ждут отправки: " + T.q.length : "";
+      sub.textContent = err ? err + wait
+        : !T.on ? "Машина " + T.car + ". Место не передаётся" + wait
+        : fake ? "GPS подменяют, жду настоящее место"
+        : seek ? (rough ? "Место пока примерное, ±" + rough.acc + " м" : "Ищу место…")
+        : "Место передаётся, ±" + fix.acc + " м" + (T.sent >= T.shift ? ", отправлено в " + hm(T.sent) : "") + ". Не гасите экран и не закрывайте навигатор";
+    }
+    function ask(title, body, yes, stop) {
+      const d = el("dialog", "tr-dlg"), row = el("div", "tr-b"), no = el("button", "", "Отмена"), ok = el("button", "yes" + (stop ? " stop" : ""), yes);
+      no.type = ok.type = "button"; no.onclick = () => d.close();
+      row.append(no, ok); d.append(el("h2", "", title), ...body, row); d.ok = ok; d.no = no;
+      d.addEventListener("close", () => d.remove());
+      document.body.appendChild(d); d.showModal(); return d;
+    }
+    const para = (t, c) => el("p", c || "", t);
+    B.onclick = () => {
+      if (T.on) {
+        const d = ask("Закончить смену?", [para("Офис больше не будет видеть, где машина.")], "Закончить", true);
+        d.ok.onclick = () => { d.close(); end(); };
+      } else {
+        const d = ask("Начать смену?", [para("До конца смены офис видит, где машина " + T.car + ", её скорость и путь. На iPhone это работает, только пока навигатор открыт и экран включён.")], "Начать");
+        d.ok.onclick = () => { d.close(); begin(); };
+      }
+    };
+    pairB.onclick = () => {
+      if (T.on) { showToast("Сначала закончите смену", 3000); return; }
+      if (T.url) {
+        const d = ask("Отключить слежение?", [para("Неотправленный путь на этом телефоне сотрётся.")], "Отключить", true);
+        d.ok.onclick = () => { d.close(); unpair(); err = ""; paint(); };
+        return;
+      }
+      const i = el("input"); i.placeholder = "Вставьте ссылку"; i.autocomplete = "off"; i.spellcheck = false; i.setAttribute("aria-label", "Ссылка для подключения");
+      const e = para("", "tr-err"); e.setAttribute("role", "alert");
+      const d = ask("Подключить слежение", [para("В офисе на карте: «Подключить телефон» → iPhone. Наведите на квадратик камеру, на открывшейся странице нажмите «Скопировать» и вставьте сюда."), i, e], "Подключить");
+      d.ok.onclick = () => connect(d, i.value.trim(), e);
+    };
+    async function connect(d, text, e) {
+      const m = LINK.exec(text);
+      if (!m) { e.textContent = "Это не та ссылка. Скопируйте её ещё раз."; return; }
+      const t = { url: "https://" + m[1] + ".firebasedatabase.app/park/" + m[2] + "/" + m[3], key: m[4], car: m[5], q: [] };
+      d.ok.disabled = true; e.textContent = "";
+      try {
+        if (!(await mail(t, { on: false, points: [], wall: now() }))) { e.textContent = "Квадратик устарел. Откройте на карте новый."; d.ok.disabled = false; return; }
+      } catch (x) { e.textContent = "Нет связи с облаком. Проверьте интернет и нажмите ещё раз."; d.ok.disabled = false; return; }
+      if (!d.open) return;
+      T = t; err = ""; save(); d.close(); paint();
+      showToast("Подключено: " + T.car, 4000);
+    }
+    // Страница открылась по квадратику. У значка на экране своя память, поэтому ссылку переносим копированием.
+    function fromLink() {
+      const m = LINK.exec(location.hash);
+      if (!m) return;
+      const link = location.href;
+      history.replaceState(null, "", location.pathname);
+      const e = para("", "tr-err"); e.setAttribute("role", "alert");
+      const icon = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+      const here = () => {
+        const d = ask("Подключить машину " + m[5] + "?", [para("Место будет передаваться только во время смены."), e], "Подключить");
+        d.ok.onclick = () => connect(d, link, e);
+      };
+      if (icon) { here(); return; }
+      const d = ask("Машина " + m[5], [para("1. Нажмите «Скопировать»."), para("2. Откройте навигатор со значка на экране iPhone."), para("3. «Список» → «Ключ и точки» → «Подключить слежение» → вставьте."), e], "Скопировать");
+      d.no.textContent = DEFAULT_POINTS.length ? "Я работаю здесь" : "Закрыть";
+      if (DEFAULT_POINTS.length) d.no.onclick = () => { d.close(); here(); };
+      d.ok.onclick = async () => {
+        try { await navigator.clipboard.writeText(link); d.ok.textContent = "Скопировано"; }
+        catch (x) { e.textContent = "Не удалось скопировать. Нажмите ещё раз."; }
+      };
+    }
+    window.addEventListener("hashchange", fromLink);
+    setTimeout(fromLink, 0); // после первого окна «Ключ и точки», чтобы оказаться сверху
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && T.on) { listen(); flush(); } });
+    window.addEventListener("online", flush);
+    setInterval(() => {
+      if (T.on && now() - T.shift > MAX_SHIFT) end();
+      else {
+        if (T.on && !document.hidden && (!fix || now() - fix.at > 60)) listen(); // на стоянке iPhone может замолчать: спрашиваем место заново
+        flush(); awake();
+      }
+      paint();
+    }, 30000);
+    if (T.on && now() - T.shift > MAX_SHIFT) end(); else if (T.on) { listen(); flush(); }
+    paint();
   })();
 
   if (state.points.length) render(); else openSetup(true);
