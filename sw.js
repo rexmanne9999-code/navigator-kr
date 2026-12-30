@@ -1,5 +1,5 @@
 // Хранит навигатор в телефоне: открывается без интернета, обновляется, когда сеть есть.
-const APP = "nav-kr-", CACHE = APP + "20261230140041";
+const APP = "nav-kr-", CACHE = APP + "20261230141817";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -14,7 +14,7 @@ async function tellPages() {
     const ch = new MessageChannel();
     const t = setTimeout(() => { p.navigate(p.url).catch(() => {}); done(); }, 1500);
     ch.port1.onmessage = () => { clearTimeout(t); done(); };
-    p.postMessage({ type: "nav-new", ver: "20261230140041" }, [ch.port2]);
+    p.postMessage({ type: "nav-new", ver: "20261230141817" }, [ch.port2]);
   })));
 }
 self.addEventListener("fetch", (e) => {
