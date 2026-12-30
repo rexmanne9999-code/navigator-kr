@@ -835,7 +835,7 @@
           <p>Осторожно: эти кнопки удаляют данные.</p>
           <div class="list-foot">
             <button id="btnClearDone">Сбросить отметки</button>
-            <button id="btnFactoryReset">Исходные 54 точки</button>
+            <button id="btnFactoryReset">Исходные 59 точек</button>
           </div>
           <p class="copyright">© 2026 Oleg Rexmanne. Все права защищены</p>
         </details>
@@ -1032,7 +1032,7 @@
   // Заменяет window.claude из артефакта: "sample" — чтение фото через Claude API (Haiku),
   // "downloads" — меню «Поделиться» iPhone, "db" (общий маршрут) — нет, всё хранится на телефоне.
   (function () {
-    window.navVersion = "20261230141817";
+    window.navVersion = "20261230185202";
     const KEY = "nav_kr_api_key";
     const COST = "nav_kr_cost_v1";
     const MODEL = "claude-haiku-5-5", PRICE_IN = 0.10, PRICE_OUT = 0.50; // $ за 1 млн токенов
@@ -1913,9 +1913,9 @@
   };
   $("btnFactoryReset").onclick = async () => {
     $("moreTools").open = false;
-    if (!(await askConfirm("Вернуть исходные 54 точки? Ваши правки, доп. точки и отметки будут удалены.", "Вернуть"))) return;
+    if (!(await askConfirm("Вернуть исходные 59 точек? Ваши правки, доп. точки и отметки будут удалены.", "Вернуть"))) return;
     state = { points: clone(DEFAULT_POINTS), master: clone(DEFAULT_POINTS), currentIndex: 0, doneUids: [], doneAt: {}, navApp: state.navApp, filter: "all", mode: state.mode };
-    saveState(); render(); showToast("Восстановлены исходные 54 точки");
+    saveState(); render(); showToast("Восстановлены исходные 59 точек");
   };
   $("btnFullRoute").onclick = async () => {
     foldMaster();
@@ -3145,6 +3145,32 @@
   window.addEventListener("online", () => setTimeout(nkCatchUp, 2000));
   setInterval(nkCatchUp, 60000);
   setTimeout(nkCatchUp, 4000);
+
+  (function () {
+    // ---------- «Матовое стекло», iPhone и Android (30.12.2026) ----------
+    // Карты под панелями здесь нет, поэтому лежит мягкий переливающийся фон. Размытие только на крупных панелях:
+    // на кнопках и строках списка оно тормозит телефон.
+    const glass = document.createElement("style");
+    glass.textContent = `
+      html body{background:transparent}
+      body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+        radial-gradient(90% 45% at 0% 8%,rgba(56,189,248,.22),transparent 70%),radial-gradient(80% 45% at 100% 38%,rgba(99,102,241,.22),transparent 70%),
+        radial-gradient(90% 50% at 15% 78%,rgba(20,184,166,.18),transparent 70%),radial-gradient(70% 40% at 95% 100%,rgba(59,130,246,.18),transparent 70%),#0b1020}
+      body .hero,body #pointsList,body .disp-card,body .where,body #shiftCard,body .seg,body .mode-mini,body .chips,body .find .search,body .find .sync-badge{
+        background:linear-gradient(rgba(255,255,255,.07),rgba(255,255,255,.03)),rgba(15,23,42,.65);border:1px solid rgba(255,255,255,.16)}
+      body .hero,body #pointsList,body .disp-card,body .where,body #shiftCard{border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 24px rgba(0,0,0,.30)}
+      body .app-head,body .list-head,body .action-bar,body dialog:not(#pinLock){-webkit-backdrop-filter:blur(10px) saturate(140%);backdrop-filter:blur(10px) saturate(140%)}
+      body .app-head,body .action-bar{background:rgba(15,23,42,.65);border-color:rgba(255,255,255,.16)}
+      @media (max-width:999px){body[data-view="list"] .list-head{background:rgba(15,23,42,.65)}}
+      body #viewTabs{background:rgba(19,27,46,.96);box-shadow:0 0 0 8px rgba(11,16,32,.9)}
+      body dialog:not(#pinLock){background:rgba(19,27,42,.86);border:1px solid rgba(255,255,255,.16);border-radius:18px}
+      body .phone-call,body .btn-copy,body .bar-prev,body .btn-plain,body .tools-grid .tool,body .btn-report,body .hist-item,body .more-body .btn-plain{
+        background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
+      body .item.current{background:rgba(255,255,255,.08)}
+      body #viewTabs button.active,body .mode-mini button.active,body .chips button.active{background:rgba(56,189,248,.28);color:#f8fafc;box-shadow:inset 0 0 0 1px rgba(56,189,248,.65)}
+      html body{color:#f8fafc}`;
+    document.head.appendChild(glass);
+  })();
 
   // ================= GPS: место клиента одной кнопкой (iPhone и Android, спутники работают без интернета) =================
   (function () {
